@@ -562,6 +562,23 @@ class TestSingleProviderGating:
 
 
 class TestKeepPluginCompatibility:
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"agent_context": "cron"},
+            {"agent_context": "flush"},
+            {"platform": "cron"},
+        ],
+        ids=["cron agent context", "flush agent context", "cron platform"],
+    )
+    def test_initialize_skips_impl_for_non_primary_contexts(self, kwargs):
+        provider = KeepMemoryProvider()
+        provider._impl = MagicMock()
+
+        provider.initialize("session-1", **kwargs)
+
+        provider._impl.initialize.assert_not_called()
+
     def test_keep_flow_hoists_flattened_args_into_params(self):
         provider = KeepMemoryProvider()
         captured = {}
@@ -615,6 +632,14 @@ class TestKeepPluginCompatibility:
 
         assert "error" in result
         assert "JSON object" in result["error"]
+
+    def test_keep_tool_call_returns_tool_error_when_impl_missing(self):
+        provider = KeepMemoryProvider()
+        provider._impl = None
+
+        result = json.loads(provider.handle_tool_call("keep_flow", {"state": "get"}))
+
+        assert result == {"error": "keep-skill is not installed"}
 
     def test_keep_flow_does_not_hoist_unknown_top_level_keys(self):
         provider = KeepMemoryProvider()

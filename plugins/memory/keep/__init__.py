@@ -28,6 +28,7 @@ import logging
 from typing import Any, Dict, List
 
 from agent.memory_provider import MemoryProvider
+from tools.registry import tool_error
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,16 @@ class KeepMemoryProvider(MemoryProvider):
     # -- Lifecycle -----------------------------------------------------------
 
     def initialize(self, session_id: str, **kwargs) -> None:
+        agent_context = kwargs.get("agent_context", "")
+        platform = kwargs.get("platform", "")
+        if agent_context in ("cron", "flush") or platform == "cron":
+            logger.debug(
+                "keep: initialize skipped for cron/flush context "
+                "(agent_context=%s, platform=%s)",
+                agent_context,
+                platform,
+            )
+            return
         if not self._ensure_impl():
             logger.warning("keep: impl not available, skipping initialize")
             return
@@ -291,12 +302,12 @@ class KeepMemoryProvider(MemoryProvider):
         logger.info("keep: handle_tool_call(%s)", tool_name)
         if self._impl is None:
             logger.warning("keep: handle_tool_call but impl is None")
-            return '{"error": "keep-skill is not installed"}'
+            return tool_error("keep-skill is not installed")
         try:
             normalized_args = _normalize_tool_args(tool_name, args)
         except ValueError as e:
             logger.debug("keep: invalid args for %s: %s", tool_name, e)
-            return json.dumps({"error": str(e)})
+            return tool_error(str(e))
         logger.debug("keep: raw args for %s: %s", tool_name, args)
         if normalized_args != args:
             logger.debug("keep: normalized args for %s: %s", tool_name, normalized_args)
